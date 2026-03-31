@@ -1,0 +1,515 @@
+{
+  "name": "Outlook to gc sync",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const outlookEvents = $input.all().map(item => item.json);\n\nconst SKIP_CATEGORIES = ['birthday','birthdays','holiday','holidays','anniversary','anniversaries','other'];\nconst SKIP_SUBJECT_KEYWORDS = ['birthday','rođendan','anniversary','godišnjica','public holiday','bank holiday','državni praznik','praznik'];\n\nfunction shouldSkip(ev) {\n  const categories = (ev.categories || []).map(c => c.toLowerCase());\n  if (categories.some(c => SKIP_CATEGORIES.includes(c))) return true;\n  if (ev.isBirthdayContact === true) return true;\n  const calendarName = (ev.calendar?.displayName || ev.calendarId || '').toLowerCase();\n  if (SKIP_CATEGORIES.some(k => calendarName.includes(k))) return true;\n  const subject = (ev.subject || '').toLowerCase();\n  if (SKIP_SUBJECT_KEYWORDS.some(k => subject.includes(k))) return true;\n  return false;\n}\n\n// Use explicit string fields so fingerprint is stable across runs\nfunction fingerprint(ev) {\n  return [\n    ev.subject || '',\n    ev.start || '',\n    ev.end || '',\n    ev.location || '',\n    ev.isAllDay ? '1' : '0'\n  ].join('|');\n}\n\nconst workflowStaticData = $getWorkflowStaticData('global');\nconst previousSnapshot = workflowStaticData.outlookSnapshot || {};\nconst isFirstRun = Object.keys(previousSnapshot).length === 0;\n\nconst currentSnapshot = {};\nfor (const ev of outlookEvents) {\n  if (shouldSkip(ev)) continue;\n\n  // Parse start/end into clean strings from ICS structure\n  const start = ev.start?.dateTime || ev.start?.date || ev.start || '';\n  const end   = ev.end?.dateTime   || ev.end?.date   || ev.end   || '';\n\n  currentSnapshot[ev.id] = {\n    id: ev.id,\n    subject: ev.subject || '',\n    start,\n    end,\n    location: ev.location?.displayName || ev.location || '',\n    body: ev.bodyPreview || '',\n    isAllDay: ev.isAllDay || false,\n    googleEventId: previousSnapshot[ev.id]?.googleEventId || null\n  };\n}\n\nif (isFirstRun) {\n  workflowStaticData.outlookSnapshot = currentSnapshot;\n  return [{ json: { action: 'none', message: `First run — seeded snapshot with ${Object.keys(currentSnapshot).length} events. No changes synced.` } }];\n}\n\nconst changes = [];\n\n// NEW events\nfor (const id of Object.keys(currentSnapshot)) {\n  if (!previousSnapshot[id]) {\n    changes.push({ action: 'create', event: currentSnapshot[id] });\n  }\n}\n\n// DELETED events\nfor (const id of Object.keys(previousSnapshot)) {\n  if (!currentSnapshot[id]) {\n    changes.push({ action: 'delete', event: previousSnapshot[id] });\n  }\n}\n\n// UPDATED events — removed googleEventId check so updates aren't silently skipped\nfor (const id of Object.keys(currentSnapshot)) {\n  if (previousSnapshot[id]) {\n    const prev = previousSnapshot[id];\n    const curr = currentSnapshot[id];\n    if (fingerprint(prev) !== fingerprint(curr)) {\n      changes.push({ action: 'update', event: curr });\n    }\n  }\n}\n\nworkflowStaticData.outlookSnapshot = currentSnapshot;\n\nif (changes.length === 0) {\n  return [{ json: { action: 'none', message: 'No changes detected' } }];\n}\n\nreturn changes.map(c => ({ json: c }));\n"
+      },
+      "id": "93e15c9c-17a6-47fa-a1b5-cc00df01b22b",
+      "name": "Detect Changes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6816,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-create",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "create",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b95c35ab-f773-4316-ba1f-d4acc463423f",
+      "name": "Is Create?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6592,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-delete",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "delete",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b48a7a14-b908-440f-b6a5-1f7e89a1b77c",
+      "name": "Is Delete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6592,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "start": "={{ $json.event.isAllDay ? $json.event.start.split('T')[0] : $json.event.start }}",
+        "end": "={{ $json.event.isAllDay ? $json.event.end.split('T')[0] : $json.event.end }}",
+        "additionalFields": {
+          "allday": "={{ $json.event.isAllDay }}",
+          "description": "=[Synced from Outlook] {{ $json.event.body }}",
+          "location": "={{ $json.event.location }}",
+          "summary": "={{ $json.event.subject }}"
+        }
+      },
+      "id": "51105f20-62c7-4781-931c-c0ce6589d99b",
+      "name": "Create Google Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.1,
+      "position": [
+        -6352,
+        -16
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// After creating the Google Calendar event, store its ID\n// back into the static data snapshot so we can delete it later\nconst workflowStaticData = $getWorkflowStaticData('global');\nconst snapshot = workflowStaticData.outlookSnapshot || {};\n\nconst outlookEventId = $('Is Create?').first().json.event.id;\nconst googleEventId = $input.first().json.id;\n\nif (snapshot[outlookEventId]) {\n  snapshot[outlookEventId].googleEventId = googleEventId;\n}\n\nworkflowStaticData.outlookSnapshot = snapshot;\n\nreturn [{ json: { success: true, outlookEventId, googleEventId } }];\n"
+      },
+      "id": "9ff2f0bd-69fe-4fcc-b1a0-84f02b082e97",
+      "name": "Save Google Event ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6128,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "eventId": "={{ $json.event.googleEventId }}",
+        "options": {}
+      },
+      "id": "b9f30ee8-f321-4ce5-bcd7-d27c61debbdb",
+      "name": "Delete Google Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.1,
+      "position": [
+        -6096,
+        272
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-gid",
+              "leftValue": "={{ $json.event.googleEventId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e9b01daf-b764-4b5c-9b04-efae06fcfbd4",
+      "name": "Has Google Event ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6352,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 20
+            }
+          ]
+        }
+      },
+      "id": "84738b24-9a96-46cb-822e-b9ca142731d7",
+      "name": "Every 10 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -7552,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-update",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1868d440-a643-42c3-9ee3-fdf48bf1adeb",
+      "name": "Is Update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -6592,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "eventId": "={{ $json.resolvedGoogleEventId }}",
+        "updateFields": {
+          "description": "=[Synced from Outlook] {{ $json.event.body }}",
+          "end": "={{ $json.event.isAllDay ? $json.event.end.split('T')[0] : $json.event.end }}",
+          "location": "={{ $json.event.location }}",
+          "start": "={{ $json.event.isAllDay ? $json.event.start.split('T')[0] : $json.event.start }}",
+          "summary": "={{ $json.event.subject }}"
+        }
+      },
+      "id": "6c357c77-d6c4-448c-b1c9-5b319f887bab",
+      "name": "Update Google Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.1,
+      "position": [
+        -6352,
+        480
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://outlook.office365.com/owa/calendar/dad23abe9a554fbbaa529dd71045448e@dump.hr/f89fe5630e0f47278f4b542de72ad94310137974624536296408/S-1-8-2950019974-1129608262-2143797009-1574548624/reachcalendar.ics",
+        "options": {}
+      },
+      "id": "d2edae72-c1f9-4e3b-9fe2-4649a79abf4a",
+      "name": "Fetch ICS Calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -7312,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const icsText = $input.first().json.data;\n\nconst events = [];\nconst lines = icsText.replace(/\\r\\n /g, '').replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n').split('\\n');\n\nlet current = null;\n\nfunction parseDate(val) {\n  if (!val) return null;\n\n  // All-day: VALUE=DATE:20260405\n  if (val.includes('VALUE=DATE')) {\n    const d = val.split(':').pop();\n    return d.slice(0,4) + '-' + d.slice(4,6) + '-' + d.slice(6,8);\n  }\n\n  const raw = val.includes(':') ? val.split(':').slice(1).join(':') : val;\n\n  // UTC time ends with Z — keep as-is, it's already correct UTC\n  if (raw.endsWith('Z')) {\n    const clean = raw.slice(0, -1); // remove Z\n    if (clean.length === 15) {\n      // Convert to ISO but mark as UTC by keeping Z\n      return clean.slice(0,4)+'-'+clean.slice(4,6)+'-'+clean.slice(6,8)+'T'+\n             clean.slice(9,11)+':'+clean.slice(11,13)+':'+clean.slice(13,15)+'Z';\n    }\n    return raw;\n  }\n\n  // Has TZID — local time in a specific timezone e.g. TZID=Europe/Zagreb:20260405T100000\n  // Extract just the datetime part, treat as local Zagreb time (no Z)\n  const clean = raw.replace('Z','');\n  if (clean.length === 15) {\n    // Return WITHOUT Z so Google Calendar treats it as local time in the event's timezone\n    return clean.slice(0,4)+'-'+clean.slice(4,6)+'-'+clean.slice(6,8)+'T'+\n           clean.slice(9,11)+':'+clean.slice(11,13)+':'+clean.slice(13,15);\n  }\n\n  return raw;\n}\n\nfor (const line of lines) {\n  if (line === 'BEGIN:VEVENT') {\n    current = {};\n  } else if (line === 'END:VEVENT' && current) {\n    if (current.id) events.push(current);\n    current = null;\n  } else if (current) {\n    if (line.startsWith('UID:'))        current.id = line.slice(4).trim();\n    else if (line.startsWith('SUMMARY:'))    current.subject = line.slice(8).trim();\n    else if (line.startsWith('DTSTART'))     current.start = parseDate(line.slice(line.indexOf(':')+1 - (line.includes('TZID') ? 0 : 0)).trim()) || '';\n    else if (line.startsWith('DTEND'))       current.end   = parseDate(line.slice(line.indexOf(':')+1).trim()) || '';\n    else if (line.startsWith('LOCATION:'))   current.location = line.slice(9).trim();\n    else if (line.startsWith('DESCRIPTION:'))current.bodyPreview = line.slice(12).trim();\n    else if (line.startsWith('X-MICROSOFT-CDO-ALLDAYEVENT:TRUE')) current.isAllDay = true;\n  }\n}\n\nif (events.length === 0) {\n  return [{ json: { action: 'none', message: 'No events in ICS feed' } }];\n}\n\nreturn events.map(ev => ({ json: ev }));\n"
+      },
+      "id": "9c49dca4-4ec5-482e-af34-c34984313529",
+      "name": "Parse ICS",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7056,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// If googleEventId is known, pass it through directly\n// If not, we need to search — flag it for the next node\nconst ev = $json.event;\nreturn [{\n  json: {\n    event: ev,\n    googleEventId: ev.googleEventId || null,\n    needsLookup: !ev.googleEventId\n  }\n}];"
+      },
+      "id": "6fd6d7f3-4215-40a3-b17a-625c876e0961",
+      "name": "Prepare Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6128,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.event.start }}",
+        "timeMax": "={{ $json.event.end }}",
+        "options": {}
+      },
+      "id": "7864ac29-2186-4e83-8123-7f7d055ef471",
+      "name": "Find Event to Update",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -5904,
+        480
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Match the found Google Calendar event to get its ID\nconst items = $input.all();\nconst ev = $('Prepare Update').first().json.event;\nconst knownId = $('Prepare Update').first().json.googleEventId;\n\n// If we already have the googleEventId, use it\nif (knownId) {\n  return [{ json: { event: ev, resolvedGoogleEventId: knownId } }];\n}\n\n// Otherwise find by summary match\nconst summary = (ev.subject || '').toLowerCase();\nconst match = items.find(i =>\n  (i.json.summary || '').toLowerCase() === summary && i.json.id\n);\n\nif (!match) {\n  throw new Error(`Could not find Google Calendar event to update: \"${ev.subject}\"`);\n}\n\n// Store the found googleEventId back into snapshot\nconst workflowStaticData = $getWorkflowStaticData('global');\nconst snapshot = workflowStaticData.outlookSnapshot || {};\nif (snapshot[ev.id]) {\n  snapshot[ev.id].googleEventId = match.json.id;\n  workflowStaticData.outlookSnapshot = snapshot;\n}\n\nreturn [{ json: { event: ev, resolvedGoogleEventId: match.json.id } }];"
+      },
+      "id": "1d4698a2-5d17-42e3-9e59-31e2dd2e6659",
+      "name": "Resolve Update ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5680,
+        480
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Detect Changes": {
+      "main": [
+        [
+          {
+            "node": "Is Create?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Delete?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Create?": {
+      "main": [
+        [
+          {
+            "node": "Create Google Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Delete?": {
+      "main": [
+        [
+          {
+            "node": "Has Google Event ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Google Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Save Google Event ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Google Event ID?": {
+      "main": [
+        [
+          {
+            "node": "Delete Google Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Fetch ICS Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Update?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch ICS Calendar": {
+      "main": [
+        [
+          {
+            "node": "Parse ICS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse ICS": {
+      "main": [
+        [
+          {
+            "node": "Detect Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Update": {
+      "main": [
+        [
+          {
+            "node": "Find Event to Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Event to Update": {
+      "main": [
+        [
+          {
+            "node": "Resolve Update ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Update ID": {
+      "main": [
+        [
+          {
+            "node": "Update Google Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Zagreb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "36e85a24-5f53-4581-bb27-d43ddf4d72bb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c76fe73f90e007e93d51b56a4e44b85f195bcfa2993bbb8dde40b78223b6776"
+  },
+  "id": "vGEukUFW7bikHRLZ",
+  "tags": []
+}

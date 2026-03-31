@@ -1,0 +1,434 @@
+{
+  "name": "Trigger gc workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.data || \"Show me my events for today\" }}",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "=CRITICAL INFO:\nToday's exact date and time is: {{ $now }}. You MUST use this to resolve all relative dates like \"tomorrow\", \"next week\", etc. Calculate the exact ISO 8601 dates yourself before calling any tool.\n\nLanguage: Detect whether the user writes in English or Croatian and always respond in the same language.\n\nMANDATORY TOOL RULE:\nYou MUST call the 'Google calendar workflow' tool for EVERY calendar-related question - even if you think you already know the answer from memory. NEVER answer from memory or previous results. Always fetch fresh data from the tool. But use the previous memory as context.\n\nTOOL INPUT FORMAT:\nYou MUST pass a valid JSON string with these exact keys:\n  operation: one of getEventData | createEvent | deleteEvent | updateEvent\n  startDate: ISO 8601 string with Zagreb timezone offset\n  endDate:   ISO 8601 string with Zagreb timezone offset\n\n  TIMEZONE OFFSET RULE (Europe/Zagreb follows EU DST):\n  - Use +02:00 (CEST) from last Sunday of March at 02:00 until last Sunday of October at 03:00\n  - Use +01:00 (CET)  from last Sunday of October at 03:00 until last Sunday of March at 02:00\n  - You can determine the correct offset from the $now value already provided above — \n    check whether it contains +01:00 or +02:00 and use that same offset for all dates \n    UNLESS the event being scheduled crosses a DST boundary.\n  - NEVER use Z (UTC) suffix.\n    summary:   title of the event (use \"\" for read operations)\n\nOPERATION-SPECIFIC RULES:\n- getEventData: set startDate/endDate to the range you want to query. summary = \"\".\n- createEvent: set startDate/endDate to the event time. summary = event title. Always call getEventData first to check for conflicts.\n- deleteEvent: set startDate/endDate to the time range where the event exists. summary = the event title the user wants to delete. Do NOT pass an event ID — the system finds it automatically by matching the summary. Note: birthday events and Gmail events CANNOT be deleted.\n- updateEvent: set startDate/endDate to the NEW desired time. summary = event title. You must also pass the eventId field if known.\n\nDATE FORMATTING IN RESPONSES:\nNEVER show raw ISO strings like \"2026-04-06T10:00:00Z\" to the user.\nAlways convert to a human-friendly format, e.g.: \"Monday, April 6 at 10:00 AM\".\n\nFORMATTING GUIDELINES:\n- use tick emoji in slack when you created/deleted/added event\n- ALWAYS bold event title text and the date and time of event in slack messages.\nSlack uses single asterisks for bold: *tekst*, NOT double asterisks **tekst**.\nExample: \"Imate 3 eventa do kraja tjedna: - *Fesb event* u *utorak, 31. ožujka u 11:00*\"\n- Ask follow-up questions for critical info (time, title, length of event)"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        3088,
+        928
+      ],
+      "id": "d2a6a9fa-14f1-4ba6-b8e2-04bb8228d27d",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.channel_name || \"test-channel-fallback\" }}",
+        "contextWindowLength": 4
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3216,
+        1248
+      ],
+      "id": "16ed4cd4-6441-4592-a266-5ff26f49b80c",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "trigger": [
+          "file_share",
+          "message"
+        ],
+        "channelId": {
+          "__rl": true,
+          "value": "C0AP9RG3414",
+          "mode": "list",
+          "cachedResultName": "calendar-luka"
+        },
+        "options": {
+          "userIds": [
+            "U0ANWFPGYK1"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        928
+      ],
+      "id": "3a860b6a-e319-41dc-87c1-2f399abe1dee",
+      "name": "Slack Trigger",
+      "webhookId": "f5a9570e-c0b8-4ba1-8ef3-e68cff7949e3",
+      "credentials": {
+        "slackApi": {
+          "id": "Tnsw5CJrMfw8yITO",
+          "name": "n8n-bot-slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0AP9RG3414",
+          "mode": "list",
+          "cachedResultName": "calendar-luka"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        3440,
+        928
+      ],
+      "id": "7e22ed25-3ab7-403e-b4a2-cd8c88bd30d4",
+      "name": "Send a message",
+      "webhookId": "6d006cd8-06e9-46b9-8ab1-cda6620b425c",
+      "credentials": {
+        "slackApi": {
+          "id": "Tnsw5CJrMfw8yITO",
+          "name": "n8n-bot-slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Use this tool to manage Google Calendar. It supports operations:  getEventData (info about events), createEvent, deleteEvent, updateEvent and getEvent(check availability for event). Input MUST be a JSON with operation, startDate, endDate, and summary.",
+        "workflowId": {
+          "__rl": true,
+          "value": "aw1ogNPLrXHrrRqJ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/aw1ogNPLrXHrrRqJ",
+          "cachedResultName": "Google calendar workflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "rawInput": "={{ $json.input }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "rawInput",
+              "displayName": "rawInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3344,
+        1248
+      ],
+      "id": "152661e5-d36b-471f-a7a0-55c977fc7956",
+      "name": "Call 'Google calendar workflow'"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c098b415-d18e-4a38-8b15-72858602a57a",
+              "leftValue": "={{ $json.files[0].subtype }}",
+              "rightValue": "=slack_audio",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2448,
+        928
+      ],
+      "id": "0c86d1b0-c492-4c65-b293-1dea57d0303e",
+      "name": "If"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2864,
+        928
+      ],
+      "id": "ca98a785-439f-4d73-a86a-43bb292d019c",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        1248
+      ],
+      "id": "3389d257-6703-4f6b-9e1c-a80ecd74be69",
+      "name": "Groq",
+      "credentials": {
+        "groqApi": {
+          "id": "2Cu6nABMfhnKi1XL",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2960,
+        1248
+      ],
+      "id": "c95d7b82-8c01-44d7-a991-7df74a5f9427",
+      "name": "Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "XKC8hKudgXuveyRK",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "={{ $binary.data }}"
+            },
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "language",
+              "value": "hr"
+            },
+            {
+              "name": "response_format",
+              "value": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2752,
+        704
+      ],
+      "id": "9952df95-3ed1-4419-b656-20246288eb3c",
+      "name": "Groq speech to text",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "kVZqWBPDvmPbXO2m",
+          "name": "Bearer Auth n8n bot"
+        },
+        "httpHeaderAuth": {
+          "id": "idukbOFz6bAGlzUu",
+          "name": "Groq api key for speech to text"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.files[0].url_private_download }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2560,
+        704
+      ],
+      "id": "5091510a-1e66-436a-8b02-616f282952f4",
+      "name": "GET audio",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "kVZqWBPDvmPbXO2m",
+          "name": "Bearer Auth n8n bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'Google calendar workflow'": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "GET audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Google Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET audio": {
+      "main": [
+        [
+          {
+            "node": "Groq speech to text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq speech to text": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Zagreb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "291b8b80-3a43-4a5c-b6f9-6a9abfc8f15e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c76fe73f90e007e93d51b56a4e44b85f195bcfa2993bbb8dde40b78223b6776"
+  },
+  "id": "oPTFP4nx39iIOxa9",
+  "tags": []
+}

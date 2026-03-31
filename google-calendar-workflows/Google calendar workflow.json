@@ -1,0 +1,698 @@
+{
+  "name": "Google calendar workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "jsonExample",
+        "jsonExample": "{\n  \"rawInput\": \"{\\\"operation\\\": \\\"getEventData\\\", \\\"startDate\\\": \\\"2026-05-05T00:00:00Z\\\", \\\"endDate\\\": \\\"2026-05-05T23:59:59Z\\\", \\\"summary\\\": \\\"\\\"}\"\n}"
+      },
+      "id": "11130a3c-c810-4011-96a5-456174b4ce29",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        -976,
+        448
+      ],
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.rawInput;\nif (!raw) throw new Error('rawInput is missing or empty');\nconst parsed = JSON.parse(raw);\nif (!parsed.operation) throw new Error('operation field is missing in rawInput');\nreturn [{\n  json: {\n    operation: parsed.operation,\n    startDate: parsed.startDate || '',\n    endDate: parsed.endDate || '',\n    summary: parsed.summary || '',\n    eventId: parsed.eventId || ''\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        448
+      ],
+      "id": "7daf216b-548e-4d86-a0a6-6857e6ea45ec",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "operation",
+              "type": "string",
+              "value": "={{ $json.operation }}"
+            },
+            {
+              "id": "a2",
+              "name": "startDate",
+              "type": "string",
+              "value": "={{ $json.startDate }}"
+            },
+            {
+              "id": "a3",
+              "name": "endDate",
+              "type": "string",
+              "value": "={{ $json.endDate }}"
+            },
+            {
+              "id": "a4",
+              "name": "summary",
+              "type": "string",
+              "value": "={{ $json.summary }}"
+            },
+            {
+              "id": "a5",
+              "name": "eventId",
+              "type": "string",
+              "value": "={{ $json.eventId || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6ff26574-799c-4528-afcc-8446daf6995a",
+      "name": "map_data",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        -544,
+        448
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "getEvent"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "getEvent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "deleteEvent"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "deleteEvent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "createEvent"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "createEvent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r4",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "updateEvent"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "updateEvent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "r5",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "getEventData"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "getEventData"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1e4d0e68-e9bf-4dd0-8bfa-8bf09ee6f1eb",
+      "name": "Operation",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        -320,
+        400
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "timeMin": "={{ $('map_data').item.json.startDate }}",
+        "timeMax": "={{ $('map_data').item.json.endDate }}",
+        "options": {}
+      },
+      "id": "03a08916-1e19-4122-af9c-24f50fb617a8",
+      "name": "validate_availability_event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        0,
+        0
+      ],
+      "typeVersion": 1.3,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "av1",
+              "name": "available",
+              "type": "boolean",
+              "value": "={{ $json.available }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eab429be-74c5-451f-94da-c07927c9eca8",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        224,
+        0
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "timeMin": "={{ $('map_data').item.json.startDate }}",
+        "timeMax": "={{ $('map_data').item.json.endDate }}",
+        "options": {}
+      },
+      "id": "35bbe212-e921-4741-a25f-7f1c96ee53d6",
+      "name": "find_event_to_delete",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        0,
+        192
+      ],
+      "typeVersion": 1.3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst targetSummary = $('map_data').first().json.summary?.toLowerCase() || '';\n\n// Filter out event types that cannot be deleted via API\nconst PROTECTED_TYPES = ['birthday', 'fromGmail'];\nconst deletable = items.filter(i => {\n  const eventType = i.json.eventType || '';\n  return !PROTECTED_TYPES.includes(eventType);\n});\n\nif (!deletable || deletable.length === 0) {\n  throw new Error('No deletable events found in that time range. Note: birthday and Gmail events cannot be deleted via the API.');\n}\n\nlet match = null;\nif (targetSummary) {\n  match = deletable.find(i => (i.json.summary || '').toLowerCase().includes(targetSummary));\n}\nif (!match) match = deletable[0];\n\nif (!match || !match.json.id) {\n  throw new Error('Could not find a matching event to delete. Please provide the exact event title and time range.');\n}\n\nreturn [{ json: { eventId: match.json.id, summary: match.json.summary } }];"
+      },
+      "id": "47886193-ecf1-4e90-8eec-4e0db92ffa63",
+      "name": "resolve_event_id",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        224,
+        192
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "eventId": "={{ $json.eventId }}",
+        "options": {}
+      },
+      "id": "8dc80654-ee22-4080-81de-034eb7203215",
+      "name": "delete_event1",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        448,
+        192
+      ],
+      "typeVersion": 1.3,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "timeMin": "={{ $('map_data').item.json.startDate }}",
+        "timeMax": "={{ $('map_data').item.json.endDate }}",
+        "options": {}
+      },
+      "id": "61923135-0945-42ef-80d5-f209c4df7cd6",
+      "name": "check_availability_to_create",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        0,
+        448
+      ],
+      "typeVersion": 1.3,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n// Google Calendar freebusy returns: { calendars: { \"email\": { busy: [...] } } }\n// But the n8n googleCalendar resource:calendar node returns { available: true/false }\n// Check whichever field is present\nlet isFree = false;\nif (typeof data.available === 'boolean') {\n  isFree = data.available;\n} else if (data.calendars) {\n  const calId = Object.keys(data.calendars)[0];\n  isFree = data.calendars[calId].busy.length === 0;\n} else {\n  // If we got here with no recognizable structure, assume free\n  isFree = true;\n}\nreturn [{ json: { available: isFree } }];"
+      },
+      "id": "8e919dfe-7424-4eea-b25d-9b10c86ab59e",
+      "name": "check_availability_code",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        224,
+        448
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4ee8a84d-c48a-416f-aa31-0633ee59124b",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.available }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f3362825-6a58-4375-b67d-c783148cf3ed",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        448,
+        448
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "start": "={{ $('map_data').item.json.startDate }}",
+        "end": "={{ $('map_data').item.json.endDate }}",
+        "additionalFields": {
+          "summary": "={{ $('map_data').item.json.summary }}"
+        }
+      },
+      "id": "fc1f38df-86fb-4472-a0a5-a292f4f4e1cd",
+      "name": "create_event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        672,
+        384
+      ],
+      "typeVersion": 1.3,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "errorMessage": "The time slot is already busy — event not created."
+      },
+      "id": "1dac8423-c953-436f-b025-dae0693407cb",
+      "name": "Stop and Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "position": [
+        672,
+        544
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "eventId": "={{ $('map_data').item.json.eventId }}",
+        "updateFields": {
+          "end": "={{ $('map_data').item.json.endDate }}",
+          "start": "={{ $('map_data').item.json.startDate }}",
+          "summary": "={{ $('map_data').item.json.summary }}"
+        }
+      },
+      "id": "87d6c057-4310-4095-97f2-6a4600b90fc7",
+      "name": "update_calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        0,
+        704
+      ],
+      "typeVersion": 1.3,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "luka.zuljo@gmail.com",
+          "mode": "list",
+          "cachedResultName": "luka.zuljo@gmail.com"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $('map_data').item.json.startDate }}",
+        "timeMax": "={{ $('map_data').item.json.endDate }}",
+        "options": {
+          "orderBy": "startTime"
+        }
+      },
+      "id": "fdcbacf2-1a4a-4cf6-b119-8d7f5b01b355",
+      "name": "get_event_in_time_gap",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        0,
+        928
+      ],
+      "typeVersion": 1.3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "3YKYe6OBbFtDsysf",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nif (!items || items.length === 0 || !items[0].json.id) {\n  return [{ json: { message: 'No events found in the requested time range.', events: [] } }];\n}\n\nconst events = items.map(item => ({\n  id: item.json.id,\n  summary: item.json.summary || '(No title)',\n  start: item.json.start?.dateTime || item.json.start?.date,\n  end: item.json.end?.dateTime || item.json.end?.date,\n  location: item.json.location || ''\n}));\n\nreturn [{ json: { message: `${events.length} event(s) found`, events } }];"
+      },
+      "id": "bcf8d894-e246-4b0c-a92e-10efc0985fea",
+      "name": "response_data_get_data",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        224,
+        928
+      ],
+      "typeVersion": 2
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "map_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "map_data": {
+      "main": [
+        [
+          {
+            "node": "Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operation": {
+      "main": [
+        [
+          {
+            "node": "validate_availability_event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "find_event_to_delete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "check_availability_to_create",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "update_calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "get_event_in_time_gap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate_availability_event": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "find_event_to_delete": {
+      "main": [
+        [
+          {
+            "node": "resolve_event_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "resolve_event_id": {
+      "main": [
+        [
+          {
+            "node": "delete_event1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_availability_to_create": {
+      "main": [
+        [
+          {
+            "node": "check_availability_code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_availability_code": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "create_event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_event_in_time_gap": {
+      "main": [
+        [
+          {
+            "node": "response_data_get_data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Zagreb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "51f2257e-e857-4172-a860-94e4baecdc2a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c76fe73f90e007e93d51b56a4e44b85f195bcfa2993bbb8dde40b78223b6776"
+  },
+  "id": "aw1ogNPLrXHrrRqJ",
+  "tags": []
+}
