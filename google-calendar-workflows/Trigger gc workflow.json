@@ -78,7 +78,9 @@
           "cachedResultName": "calendar-luka"
         },
         "text": "={{ $json.output }}",
-        "otherOptions": {}
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
       },
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.4,
@@ -424,7 +426,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "291b8b80-3a43-4a5c-b6f9-6a9abfc8f15e",
+  "versionId": "b0725df5-ea6a-498d-9af3-05d095326ded",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "6c76fe73f90e007e93d51b56a4e44b85f195bcfa2993bbb8dde40b78223b6776"
